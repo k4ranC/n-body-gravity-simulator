@@ -1,5 +1,11 @@
 import numpy as np
 
+# Two bodies on (almost) exactly the same spot can never be separated by
+# splitting cells, so insertion used to recurse until Python's recursion
+# limit. Past this depth, a leaf simply holds more than one body.
+MAX_DEPTH = 40
+
+
 class QuadTree:
     def __init__(self, cx, cy, half_size):
         # Centre and half-size define the boundary of this node
@@ -43,7 +49,7 @@ class QuadTree:
         else:
             return self.NE if position[1] <= self.cy else self.SE
     
-    def insert(self, body):
+    def insert(self, body, depth=0):
         # Ignore inactive bodies
         if not body.is_active:
             return
@@ -57,15 +63,19 @@ class QuadTree:
             self.body = body
             return
 
+        # Too deep: the bodies are on top of each other. Share this leaf.
+        if self.is_leaf() and depth >= MAX_DEPTH:
+            return
+
         # Case 2: leaf node already has a body — subdivide and push both down
         if self.is_leaf():
             self.subdivide()
             # Push existing body into correct quadrant
-            self.get_quadrant(self.body.position).insert(self.body)
+            self.get_quadrant(self.body.position).insert(self.body, depth + 1)
             self.body = None
 
         # Case 3: internal node — insert into correct quadrant
-        self.get_quadrant(body.position).insert(body)
+        self.get_quadrant(body.position).insert(body, depth + 1)
 
     def calculate_force(self, body, G, theta=0.5, softening=5.0):
         if not body.is_active:
@@ -86,9 +96,11 @@ class QuadTree:
     
         s = 2 * self.half_size
         if self.is_leaf() or (s / distance) < theta:
-            softened_dist = np.sqrt(distance**2 + softening**2)
-            force_magnitude = G * body.mass * self.total_mass / softened_dist**2
-            return force_magnitude * (direction / distance)
+            # Plummer softening: F = G m M r / (r^2 + eps^2)^(3/2).
+            # Tends to Newton's law far away and smoothly to zero at r = 0,
+            # unlike G m M / (r^2 + eps^2), which stays at its maximum as r -> 0.
+            softened_sq = distance**2 + softening**2
+            return G * body.mass * self.total_mass * direction / softened_sq**1.5
     
         force = np.zeros(2)
         for child in [self.NW, self.NE, self.SW, self.SE]:

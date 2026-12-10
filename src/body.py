@@ -31,6 +31,5 @@ class Body:
         # Second half-step velocity update
         acceleration = self.force / self.mass
         self.velocity += 0.5 * acceleration * timestep
-
-        # Reset force after full update
-        self.force = np.zeros(2)
+        # The force is kept: the simulator reuses it for the first half-kick
+        # of the next step.
