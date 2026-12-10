@@ -5,6 +5,10 @@ class Simulator:
     def __init__(self, bodies, gravitational_constant=1.0):
         self.bodies = bodies
         self.G = gravitational_constant
+        # Leapfrog needs the force at the start of each step, which is the
+        # force we already computed at the end of the previous one. Keeping
+        # it avoids building the tree twice per step.
+        self.forces_valid = False
 
     def calculate_gravity(self):
         for body in self.bodies:
@@ -27,21 +31,26 @@ class Simulator:
                 body.force = tree.calculate_force(body, self.G)
 
     def step(self, timestep):
-        self.calculate_gravity()
-    
+        # Leapfrog (kick-drift-kick). The force at the start of this step is
+        # the one computed at the end of the last step, so reuse it.
+        if not self.forces_valid:
+            self.calculate_gravity()
+
         for body in self.bodies:
             if body.is_active:
                 body.update(timestep)
-    
+
         self.calculate_gravity()
-    
+        self.forces_valid = True
+
         for body in self.bodies:
             if body.is_active:
                 body.finalize_update(timestep)
                 # Deactivate any body that has gone NaN/Inf
                 if not np.all(np.isfinite(body.position)):
                     body.is_active = False
-    
+                    self.forces_valid = False
+
         self.handle_absorption()
 
     def handle_absorption(self):
@@ -56,3 +65,5 @@ class Simulator:
 
                 if distance < black_hole.radius:
                     body.is_active = False
+                    # a body disappeared, so the cached forces are stale
+                    self.forces_valid = False
