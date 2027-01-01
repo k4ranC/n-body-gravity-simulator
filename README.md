@@ -2,6 +2,8 @@
 
 A real-time gravitational N-body simulator written in Python using Pygame. Physics are computed with a Barnes-Hut quadtree for O(n log n) performance, and integration uses a two-pass Leapfrog scheme for stability.
 
+© 2026 Karan Chugani. All rights reserved. Third-party libraries keep their own licences.
+
 ## Features
 
 - Barnes-Hut quadtree for efficient force approximation
